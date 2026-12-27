@@ -37,33 +37,45 @@ static void quote(char *d, size_t n, const char *s) {
     } else
       d[i++] = *s;
   }
-  if (*s)
+
+  if (*s) {
     die("filename too long");
+  }
+
   d[i++] = '\'';
   d[i] = '\0';
 }
 
 int main(int argc, char **argv) {
-  if (argc != 3)
+  if (argc != 3) {
     die("usage: video2ascii input output.gif");
+  }
 
   char path[4096] = "";
   FILE *fc = popen("fc-match -f '%{file}' monospace:bold", "r");
-  if (!fc || !fgets(path, sizeof path, fc))
+
+  if (!fc || !fgets(path, sizeof path, fc)) {
     die("fc-match failed");
+  }
+
   pclose(fc);
 
   FT_Library lib;
   FT_Face face;
-  if (FT_Init_FreeType(&lib) || FT_New_Face(lib, path, 0, &face))
+
+  if (FT_Init_FreeType(&lib) || FT_New_Face(lib, path, 0, &face)) {
     die("cannot load font");
+  }
+
   FT_Set_Pixel_Sizes(face, 0, FONT_SIZE);
 
   /* render each character once */
   Glyph glyphs[NCHARS];
   for (int i = 0; i < NCHARS; i++) {
-    if (FT_Load_Char(face, CHARS[i], FT_LOAD_RENDER))
+    if (FT_Load_Char(face, CHARS[i], FT_LOAD_RENDER)) {
       die("glyph failed");
+    }
+
     FT_GlyphSlot s = face->glyph;
     Glyph *g = &glyphs[i];
     g->w = s->bitmap.width;
@@ -71,12 +83,16 @@ int main(int argc, char **argv) {
     g->left = s->bitmap_left;
     g->top = (face->size->metrics.ascender >> 6) - s->bitmap_top;
     g->a = malloc(g->w * g->h + 1);
-    for (int y = 0; y < g->h; y++)
+
+    for (int y = 0; y < g->h; y++) {
       memcpy(g->a + y * g->w, s->bitmap.buffer + y * s->bitmap.pitch, g->w);
+    }
   }
 
-  if (FT_Load_Char(face, 'M', FT_LOAD_DEFAULT))
+  if (FT_Load_Char(face, 'M', FT_LOAD_DEFAULT)) {
     die("glyph failed");
+  }
+
   int cw = (face->glyph->advance.x + 32) >> 6;
   int cols = W / cw, rows = H / CH;
 
@@ -97,8 +113,9 @@ int main(int argc, char **argv) {
            "[b][p]paletteuse=new=1:dither=none' -loop 0 %s",
            W, H, FPS, out);
   FILE *writer = popen(cmd, "w");
-  if (!reader || !writer)
+  if (!reader || !writer) {
     die("cannot start ffmpeg");
+  }
 
   size_t size = (size_t)cols * rows * 3;
   unsigned char *data = malloc(size);
@@ -115,27 +132,33 @@ int main(int argc, char **argv) {
       int x = (i % cols) * cw, y = (i / cols) * CH;
 
       /* dim background */
-      for (int py = y; py < y + CH; py++)
+      for (int py = y; py < y + CH; py++) {
         for (int px = x; px < x + cw; px++) {
           unsigned char *p = frame + (py * W + px) * 3;
           p[0] = r * 2 / 5;
           p[1] = g * 2 / 5;
           p[2] = b * 2 / 5;
         }
+      }
 
       double lum = (r * 299 + g * 587 + b * 114) / 255000.0;
       Glyph *gl = &glyphs[(int)(pow(lum, 0.6) * (NCHARS - 1))];
 
       int max = r > g ? r : g;
-      if (b > max)
+
+      if (b > max) {
         max = b;
-      if (max < 1)
+      }
+
+      if (max < 1) {
         max = 1;
+      }
+
       double boost = fmin(1.6, 255.0 / max);
       int color[3] = {r * boost, g * boost, b * boost};
 
       /* brighter character on top */
-      for (int gy = 0; gy < gl->h; gy++)
+      for (int gy = 0; gy < gl->h; gy++) {
         for (int gx = 0; gx < gl->w; gx++) {
           int px = x + gl->left + gx, py = y + gl->top + gy;
           if (px < 0 || px >= W || py < 0 || py >= H)
@@ -145,10 +168,12 @@ int main(int argc, char **argv) {
           for (int c = 0; c < 3; c++)
             p[c] += (color[c] - p[c]) * a / 255;
         }
+      }
     }
 
-    if (fwrite(frame, 1, sizeof frame, writer) != sizeof frame)
+    if (fwrite(frame, 1, sizeof frame, writer) != sizeof frame) {
       die("write failed");
+    }
 
     frames++;
     fprintf(stderr, "\r[ascii] frame %d (%.1fs)", frames, (double)frames / FPS);
@@ -159,14 +184,17 @@ int main(int argc, char **argv) {
 
   if (pclose(writer)) {
     LOG("ffmpeg failed");
+
     return 1;
   }
 
   if (frames == 0) {
     LOG("no frames read, check the input");
+
     return 1;
   }
 
   LOG("done: %d frames -> %s", frames, argv[2]);
+
   return 0;
 }
