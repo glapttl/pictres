@@ -1,2 +1,2 @@
 # Wtf is this?
-Repo for my wallpapers collection, also included the tools for turning video file to ascii
+Repo for my wallpapers collection, refer to my dotfiles repo for how it looks.
